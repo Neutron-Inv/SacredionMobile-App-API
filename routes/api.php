@@ -18,6 +18,13 @@ use Illuminate\Http\Request;
 |--------------------------------------------------------------------------
 */
 
+Route::get('/test', function () {
+    return response()->json([
+        'status' => 'success',
+        'message' => 'API is working!'
+    ]);
+});
+
 // ✅ Register
 Route::post('/register', [RegisteredUserController::class, 'store'])
     ->middleware('guest')
