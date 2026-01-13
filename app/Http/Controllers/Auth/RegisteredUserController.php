@@ -15,6 +15,9 @@ use Illuminate\Validation\Rules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+use Illuminate\Support\Str;
 
 class RegisteredUserController extends Controller
 {
@@ -25,58 +28,104 @@ class RegisteredUserController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        Log::info('Registration received', ['method' => $request->method(), 'payload' => $request->all()]);
+        $requestId = Str::uuid()->toString();
+
+        Log::info('Registration started', [
+            'request_id' => $requestId,
+            'email' => $request->email,
+            'ip' => $request->ip(),
+        ]);
+
+        DB::beginTransaction();
 
         try {
-            $request->validate([
-                'first_name' => 'required|string|max:255',
-                'last_name' => 'required|string|max:255',
-                'email' => 'required|string|lowercase|email|max:255|unique:users',
-                'password' => ['required', 'confirmed', Rules\Password::defaults()],
-            ]);
-        } catch (ValidationException $e) {
-            if (isset($e->errors()['email']) && in_array('The email has already been taken.', $e->errors()['email'])) {
-                return response()->json([
-                    'status' => 'error',
-                    'message' => 'Email already taken'
-                ], 422);
+            // Validate request
+            try {
+                $request->validate([
+                    'first_name' => 'required|string|max:255',
+                    'last_name'  => 'required|string|max:255',
+                    'email'      => 'required|string|lowercase|email|max:255|unique:users',
+                    'password'   => ['required', 'confirmed', Rules\Password::defaults()],
+                ]);
+            } catch (ValidationException $e) {
+                if (isset($e->errors()['email'])) {
+                    return response()->json([
+                        'status' => 'error',
+                        'message' => 'This email is already registered.',
+                        'request_id' => $requestId,
+                    ], 422);
+                }
+
+                throw $e;
             }
-            throw $e;
+
+            // Generate username
+            $userName = $this->generateUsername($request->first_name, $request->last_name);
+            $originalUserName = $userName;
+            $counter = 1;
+
+            while (User::where('user_name', $userName)->exists()) {
+                $userName = $originalUserName . $counter;
+                $counter++;
+            }
+
+            // Create user
+            $user = User::create([
+                'first_name' => $request->first_name,
+                'last_name'  => $request->last_name,
+                'email'      => $request->email,
+                'user_name'  => $userName,
+                'password'   => Hash::make($request->password),
+            ]);
+
+            Log::info('User created', [
+                'request_id' => $requestId,
+                'user_id' => $user->id,
+            ]);
+
+            // Fire email verification event (should be queued)
+            event(new Registered($user));
+
+            // Login user
+            Auth::login($user);
+
+            // Create token
+            $token = $user->createToken('auth_token')->plainTextToken;
+
+            Log::info('Token created', [
+                'request_id' => $requestId,
+                'user_id' => $user->id,
+            ]);
+
+            DB::commit();
+
+            Log::info('Registration completed successfully', [
+                'request_id' => $requestId,
+            ]);
+
+            return response()->json([
+                'message' => 'User registered successfully!',
+                'user' => $user,
+                'token' => $token,
+                'request_id' => $requestId,
+            ], 201);
+        } catch (Throwable $e) {
+
+            DB::rollBack();
+
+            Log::error('Registration failed', [
+                'request_id' => $requestId,
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+                'payload' => $request->except(['password', 'password_confirmation']),
+            ]);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Registration failed. Please try again.',
+                'request_id' => $requestId,
+            ], 500);
         }
-
-        // Generate username from first and last name
-        $userName = $this->generateUsername($request->first_name, $request->last_name);
-
-        // Check if username already exists and generate a unique one if needed
-        $originalUserName = $userName;
-        $counter = 1;
-        while (User::where('user_name', $userName)->exists()) {
-            $userName = $originalUserName . $counter;
-            $counter++;
-        }
-
-        $user = User::create([
-            'first_name' => $request->first_name,
-            'last_name' => $request->last_name,
-            'email' => $request->email,
-            'user_name' => $userName,
-            'password' => Hash::make($request->password),
-        ]);
-        Log::info('User registered: ' . $user->id);
-
-        // Fire Registered Event (Triggers Email Verification if enabled)
-        event(new Registered($user));
-        Log::info('Event Triggered');
-        // Auto-login the user and create a Sanctum token
-        Auth::login($user);
-        Log::info('Logged in, About to create token');
-        $token = $user->createToken('auth_token')->plainTextToken;
-        Log::info('Response about to be sent');
-        return response()->json([
-            'message' => 'User registered successfully!',
-            'user' => $user,
-            'token' => $token,
-        ], 201);
     }
 
     /**
