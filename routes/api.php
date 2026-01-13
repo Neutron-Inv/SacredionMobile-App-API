@@ -64,7 +64,7 @@ Route::post('/verify-and-delete', [RegisteredUserController::class, 'verifyAndDe
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth:sanctum'])->group(function () {
+Route::middleware(['auth:sanctum', 'api'])->group(function () {
     // User Profile
     Route::get('/user', [AuthenticatedSessionController::class, 'user']);
 
