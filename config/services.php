@@ -43,4 +43,9 @@ return [
         'url' => env('PROXY_SERVER_URL', 'https://your-netlify-site.netlify.app/.netlify/functions/cors-proxy'),
     ],
 
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+    ],
+
 ];
