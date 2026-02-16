@@ -11,7 +11,7 @@ use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\Auth\MobilePasswordResetController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Http\Request;
-
+use App\Http\Controllers\Auth\GoogleAuthController;
 /*
 |--------------------------------------------------------------------------
 | Authentication API Routes
@@ -24,6 +24,10 @@ Route::get('/test', function () {
         'message' => 'API is working!'
     ]);
 });
+
+Route::post('/auth/google', [GoogleAuthController::class, 'store'])
+    ->middleware('guest')
+    ->name('google.login');
 
 // ✅ Register
 Route::post('/register', [RegisteredUserController::class, 'store'])
