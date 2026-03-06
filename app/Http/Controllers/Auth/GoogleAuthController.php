@@ -65,9 +65,8 @@ class GoogleAuthController extends Controller
             ]);
         }
 
-        // 4️⃣ Match Breeze behavior
+        // 4️⃣ Authenticate and create token (keeps existing tokens valid for other devices)
         Auth::login($user);
-        $user->tokens()->delete();
 
         $token = $user->createToken('auth_token')->plainTextToken;
 

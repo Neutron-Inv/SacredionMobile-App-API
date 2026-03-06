@@ -5,10 +5,8 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\JsonResponse;
-use Laravel\Sanctum\HasApiTokens;
 use Carbon\Carbon;
 
 class AuthenticatedSessionController extends Controller
@@ -28,10 +26,7 @@ class AuthenticatedSessionController extends Controller
         // Get authenticated user
         $user = Auth::user();
 
-        // Revoke old tokens (optional)
-        $user->tokens()->delete();
-
-        // Create new token for API authentication
+        // Create new token for API authentication (keeps existing tokens valid for other devices)
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->json([
@@ -58,16 +53,15 @@ class AuthenticatedSessionController extends Controller
 
 
     /**
-     * Destroy an authenticated session.
+     * Destroy an authenticated session (revokes only the current access token).
      */
-    public function destroy(Request $request): Response
+    public function destroy(Request $request): JsonResponse
     {
-        Auth::guard('web')->logout();
+        // Revoke only the current token (allows other devices to stay logged in)
+        $request->user()->currentAccessToken()->delete();
 
-        $request->session()->invalidate();
-
-        $request->session()->regenerateToken();
-
-        return response()->noContent();
+        return response()->json([
+            'message' => 'Logged out successfully.',
+        ], 200);
     }
 }
