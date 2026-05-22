@@ -28,7 +28,7 @@ class SubscriptionController extends Controller
 
     public function cors_list()
     {
-        $cors = Cors::all();
+        $cors = Cors::orderBy('name', 'asc')->get();
 
         return response()->json([
             'status' => 'success',
