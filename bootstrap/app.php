@@ -19,15 +19,18 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'verified' => \App\Http\Middleware\EnsureEmailIsVerified::class,
+            'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
         ]);
 
         //
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        $exceptions->render(function (AuthenticationException $e) {
-            return response()->json([
-                'message' => 'Invalid or expired token.',
-                'error' => 'Unauthenticated',
-            ], 401);
+        $exceptions->render(function (AuthenticationException $e, $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Invalid or expired token.',
+                    'error' => 'Unauthenticated',
+                ], 401);
+            }
         });
     })->create();

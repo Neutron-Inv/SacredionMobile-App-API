@@ -4,64 +4,54 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Http\JsonResponse;
-use Carbon\Carbon;
+use Illuminate\View\View;
 
 class AuthenticatedSessionController extends Controller
 {
     /**
-     * Handle an incoming authentication request.
+     * Display the login view.
      */
-    public function store(LoginRequest $request): JsonResponse
+    public function create(): View
     {
-        // Attempt authentication
-        if (!Auth::attempt($request->only('email', 'password'))) {
-            return response()->json([
-                'message' => 'Invalid credentials',
-            ], 401);
-        }
-
-        // Get authenticated user
-        $user = Auth::user();
-
-        // Create new token for API authentication (keeps existing tokens valid for other devices)
-        $token = $user->createToken('auth_token')->plainTextToken;
-
-        return response()->json([
-            'message' => 'User logged in successfully!',
-            'user' => $user,
-            'token' => $token,
-        ], 200);
+        return view('auth.login');
     }
-
-    public function user(Request $request): JsonResponse
-    {
-        $user = Auth::user();
-
-        // Get active subscriptions
-        $activeSubscriptions = $user->subscriptions()
-            ->where('expiry_date', '>', Carbon::today())->with('cors')->with('plan')
-            ->get();
-
-        return response()->json([
-            'user' => $user,
-            'subscriptions' => $activeSubscriptions,
-        ], 200);
-    }
-
 
     /**
-     * Destroy an authenticated session (revokes only the current access token).
+     * Handle an incoming authentication request.
      */
-    public function destroy(Request $request): JsonResponse
+    public function store(LoginRequest $request): RedirectResponse
     {
-        // Revoke only the current token (allows other devices to stay logged in)
-        $request->user()->currentAccessToken()->delete();
+        $request->authenticate();
 
-        return response()->json([
-            'message' => 'Logged out successfully.',
-        ], 200);
+        $request->session()->regenerate();
+
+        if (! $request->user()->is_admin) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return back()->withErrors([
+                'email' => 'You do not have admin access.',
+            ])->onlyInput('email');
+        }
+
+        return redirect()->intended(route('admin.dashboard', absolute: false));
+    }
+
+    /**
+     * Destroy an authenticated session.
+     */
+    public function destroy(Request $request): RedirectResponse
+    {
+        Auth::guard('web')->logout();
+
+        $request->session()->invalidate();
+
+        $request->session()->regenerateToken();
+
+        return redirect('/');
     }
 }

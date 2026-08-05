@@ -3,13 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use App\Models\Cors;
-use App\Models\Plan;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Subscription extends Model
 {
-    protected $table = "subscriptions";
+    protected $table = 'subscriptions';
+
     protected $fillable = [
         'user_id',
         'cors_id',
@@ -20,13 +20,30 @@ class Subscription extends Model
         'days_limit',
     ];
 
-    public function cors()
+    protected function casts(): array
     {
-        return $this->belongsTo((Cors::class));
+        return [
+            'expiry_date' => 'date',
+        ];
     }
 
-    public function plan()
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function cors(): BelongsTo
+    {
+        return $this->belongsTo(Cors::class);
+    }
+
+    public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class);
+    }
+
+    public function isActive(): bool
+    {
+        return $this->expiry_date && $this->expiry_date->isFuture();
     }
 }
