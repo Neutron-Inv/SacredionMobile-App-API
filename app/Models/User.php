@@ -10,6 +10,7 @@ use Laravel\Sanctum\HasApiTokens;
 use App\Models\Subscription;
 use App\Models\Payment;
 use App\Notifications\ResetPasswordNotification;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class User extends Authenticatable
@@ -53,6 +54,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_admin' => 'boolean',
+            'is_super_admin' => 'boolean',
         ];
     }
 
@@ -66,11 +68,30 @@ class User extends Authenticatable
         return $this->hasMany(Payment::class);
     }
 
+    public function managedCors(): BelongsToMany
+    {
+        return $this->belongsToMany(Cors::class, 'admin_cors', 'user_id', 'cors_id')
+            ->withTimestamps();
+    }
+
     public function getDisplayNameAttribute(): string
     {
         $name = trim(($this->first_name ?? '').' '.($this->last_name ?? ''));
 
         return $name !== '' ? $name : ($this->user_name ?? $this->email);
+    }
+
+    public function hasCorsAccess(int $corsId): bool
+    {
+        if ($this->is_super_admin) {
+            return true;
+        }
+
+        if (! $this->is_admin) {
+            return false;
+        }
+
+        return $this->managedCors()->where('cors.id', $corsId)->exists();
     }
 
     /**

@@ -34,8 +34,8 @@ class AuthenticatedSessionController extends Controller
             $request->session()->regenerateToken();
 
             return back()->withErrors([
-                'email' => 'You do not have admin access.',
-            ])->onlyInput('email');
+                'login' => 'You do not have admin access.',
+            ])->onlyInput('login');
         }
 
         return redirect()->intended(route('admin.dashboard', absolute: false));

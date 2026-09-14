@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\AdminScope;
 use App\Support\ExcelExporter;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -39,7 +40,7 @@ class UserController extends Controller
         ]);
 
         return ExcelExporter::download(
-            'users_'.now()->format('Y-m-d_His').'.csv',
+            'users_'.now()->format('Y-m-d_His').'.xlsx',
             [
                 'ID',
                 'First Name',
@@ -57,16 +58,18 @@ class UserController extends Controller
 
     protected function filteredQuery(?string $search)
     {
-        return User::query()
-            ->withCount('subscriptions')
-            ->when($search, function ($q) use ($search) {
-                $q->where(function ($inner) use ($search) {
-                    $inner->where('email', 'like', "%{$search}%")
-                        ->orWhere('first_name', 'like', "%{$search}%")
-                        ->orWhere('last_name', 'like', "%{$search}%")
-                        ->orWhere('user_name', 'like', "%{$search}%");
-                });
-            })
-            ->latest();
+        return AdminScope::applyUserFilter(
+            User::query()
+                ->withCount('subscriptions')
+                ->when($search, function ($q) use ($search) {
+                    $q->where(function ($inner) use ($search) {
+                        $inner->where('email', 'like', "%{$search}%")
+                            ->orWhere('first_name', 'like', "%{$search}%")
+                            ->orWhere('last_name', 'like', "%{$search}%")
+                            ->orWhere('user_name', 'like', "%{$search}%");
+                    });
+                })
+                ->latest()
+        );
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
+use App\Support\AdminScope;
 use App\Support\ExcelExporter;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -62,7 +63,7 @@ class SaleController extends Controller
             ]);
 
         return ExcelExporter::download(
-            'sales_'.now()->format('Y-m-d_His').'.csv',
+            'sales_'.now()->format('Y-m-d_His').'.xlsx',
             [
                 'ID',
                 'Date',
@@ -81,9 +82,11 @@ class SaleController extends Controller
 
     protected function filteredQuery(?string $from, ?string $to)
     {
-        return Payment::query()
-            ->where('status', 'completed')
-            ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
-            ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to));
+        return AdminScope::applyCorsFilter(
+            Payment::query()
+                ->where('status', 'completed')
+                ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
+                ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to))
+        );
     }
 }

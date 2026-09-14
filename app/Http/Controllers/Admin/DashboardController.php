@@ -7,6 +7,7 @@ use App\Models\Cors;
 use App\Models\Payment;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Support\AdminScope;
 use Carbon\Carbon;
 use Illuminate\View\View;
 
@@ -14,16 +15,22 @@ class DashboardController extends Controller
 {
     public function index(): View
     {
+        $stationsQuery = AdminScope::applyStationFilter(Cors::query());
+        $subscriptionsQuery = AdminScope::applyCorsFilter(Subscription::query());
+        $paymentsQuery = AdminScope::applyCorsFilter(Payment::query()->where('status', 'completed'));
+        $usersQuery = AdminScope::applyUserFilter(User::query());
+
         $stats = [
-            'users' => User::count(),
-            'stations' => Cors::count(),
-            'active_subscriptions' => Subscription::where('expiry_date', '>', Carbon::today())->count(),
-            'total_subscriptions' => Subscription::count(),
-            'revenue' => Payment::where('status', 'completed')->sum('amount'),
-            'completed_payments' => Payment::where('status', 'completed')->count(),
+            'users' => (clone $usersQuery)->count(),
+            'stations' => (clone $stationsQuery)->count(),
+            'active_subscriptions' => (clone $subscriptionsQuery)->where('expiry_date', '>', Carbon::today())->count(),
+            'total_subscriptions' => (clone $subscriptionsQuery)->count(),
+            'revenue' => (clone $paymentsQuery)->sum('amount'),
+            'completed_payments' => (clone $paymentsQuery)->count(),
         ];
 
-        $recentPayments = Payment::with(['user', 'cors', 'plan'])
+        $recentPayments = AdminScope::applyCorsFilter(Payment::query())
+            ->with(['user', 'cors', 'plan'])
             ->where('status', 'completed')
             ->latest()
             ->limit(10)

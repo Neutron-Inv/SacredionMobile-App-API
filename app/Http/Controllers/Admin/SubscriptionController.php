@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Subscription;
+use App\Support\AdminScope;
 use App\Support\ExcelExporter;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -44,7 +45,7 @@ class SubscriptionController extends Controller
             ]);
 
         return ExcelExporter::download(
-            'subscriptions_'.now()->format('Y-m-d_His').'.csv',
+            'subscriptions_'.now()->format('Y-m-d_His').'.xlsx',
             [
                 'ID',
                 'User Name',
@@ -64,10 +65,12 @@ class SubscriptionController extends Controller
 
     protected function filteredQuery(?string $status)
     {
-        return Subscription::query()
-            ->with(['user', 'cors', 'plan'])
-            ->when($status === 'active', fn ($q) => $q->where('expiry_date', '>', Carbon::today()))
-            ->when($status === 'expired', fn ($q) => $q->where('expiry_date', '<=', Carbon::today()))
-            ->latest();
+        return AdminScope::applyCorsFilter(
+            Subscription::query()
+                ->with(['user', 'cors', 'plan'])
+                ->when($status === 'active', fn ($q) => $q->where('expiry_date', '>', Carbon::today()))
+                ->when($status === 'expired', fn ($q) => $q->where('expiry_date', '<=', Carbon::today()))
+                ->latest()
+        );
     }
 }

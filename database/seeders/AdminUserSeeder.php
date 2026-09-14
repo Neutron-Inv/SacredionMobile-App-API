@@ -21,8 +21,11 @@ class AdminUserSeeder extends Seeder
         if ($user) {
             $user->forceFill([
                 'is_admin' => true,
+                'is_super_admin' => true,
                 'password' => Hash::make($password),
             ])->save();
+
+            $user->managedCors()->detach();
 
             return;
         }
@@ -35,6 +38,7 @@ class AdminUserSeeder extends Seeder
             'password' => Hash::make($password),
             'email_verified_at' => now(),
             'is_admin' => true,
+            'is_super_admin' => true,
             'auth_provider' => 'local',
         ]);
     }
