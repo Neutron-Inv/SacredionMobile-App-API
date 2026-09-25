@@ -31,6 +31,7 @@ class User extends Authenticatable
         'password',
         'google_id',
         'auth_provider',
+        'deletion_reason',
     ];
 
     /**
