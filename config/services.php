@@ -36,7 +36,9 @@ return [
     ],
 
     'paystack' => [
+        'mode' => env('PAYSTACK_MODE', 'Test'),
         'secret_key' => env('PAYSTACK_SECRET_KEY'),
+        'test_secret_key' => env('PAYSTACK_TEST_SECRET_KEY'),
     ],
 
     'proxy' => [
