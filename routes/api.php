@@ -10,6 +10,7 @@ use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\Auth\MobilePasswordResetController;
 use App\Http\Controllers\Auth\GoogleAuthController;
+use App\Http\Controllers\Auth\AppleAuthController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -28,6 +29,10 @@ Route::get('/test', function () {
 Route::post('/auth/google', [GoogleAuthController::class, 'store'])
     ->middleware('guest')
     ->name('api.google.login');
+
+Route::post('/auth/apple', [AppleAuthController::class, 'store'])
+    ->middleware('guest')
+    ->name('api.apple.login');
 
 Route::post('/register', [RegisteredUserController::class, 'store'])
     ->middleware('guest')

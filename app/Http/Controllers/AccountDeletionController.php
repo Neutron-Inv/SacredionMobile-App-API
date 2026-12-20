@@ -54,6 +54,7 @@ class AccountDeletionController extends Controller
                     ? $user->user_name.'_deleted_'.$user->id.'_'.time()
                     : null,
                 'google_id' => null,
+                'apple_id' => null,
                 'remember_token' => null,
             ])->save();
 
