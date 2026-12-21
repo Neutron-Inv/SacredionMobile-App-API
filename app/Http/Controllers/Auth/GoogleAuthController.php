@@ -18,11 +18,7 @@ class GoogleAuthController extends Controller
             'id_token' => 'required|string',
         ]);
 
-        $client = new GoogleClient([
-            'client_id' => config('services.google.client_id'),
-        ]);
-
-        $payload = $client->verifyIdToken($request->id_token);
+        $payload = $this->verifyGoogleIdToken($request->id_token);
 
         if (!$payload) {
             return response()->json([
@@ -75,6 +71,33 @@ class GoogleAuthController extends Controller
             'user' => $user,
             'token' => $token,
         ], 200);
+    }
+
+    /**
+     * Accept ID tokens issued for either the default Google client or the iOS client.
+     *
+     * @return array<string, mixed>|false
+     */
+    private function verifyGoogleIdToken(string $idToken)
+    {
+        $clientIds = array_values(array_unique(array_filter([
+            config('services.google.client_id'),
+            config('services.google.ios_client_id'),
+        ], fn ($clientId) => is_string($clientId) && trim($clientId) !== '')));
+
+        foreach ($clientIds as $clientId) {
+            $client = new GoogleClient([
+                'client_id' => trim($clientId),
+            ]);
+
+            $payload = $client->verifyIdToken($idToken);
+
+            if ($payload) {
+                return $payload;
+            }
+        }
+
+        return false;
     }
 
     private function generateUsername(string $firstName, string $lastName): string
