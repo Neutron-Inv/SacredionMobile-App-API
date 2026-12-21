@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Mail\VerificationCodeMail;
+use App\Services\AccountDeletionService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -196,23 +197,14 @@ class RegisteredUserController extends Controller
         $cachedCode = Cache::get('verification_code_' . $request->email);
 
         if ($cachedCode && $cachedCode == $request->code) {
-            // Delete the user
             $user = User::where('email', $request->email)->firstOrFail();
 
-
-            if ($user->delete()) {
-                Cache::forget('verification_code_' . $request->email);
-
-                return response()->json([
-                    'status' => 'success',
-                    'message' => 'User profile deleted successfully.'
-                ]);
-            }
+            app(AccountDeletionService::class)->delete($user, 'email_code');
 
             return response()->json([
-                'status' => 'error',
-                'message' => 'User not found.'
-            ], 404);
+                'status' => 'success',
+                'message' => 'User profile deleted successfully.'
+            ]);
         }
 
         return response()->json([

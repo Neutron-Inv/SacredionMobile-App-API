@@ -81,13 +81,12 @@ class AppleTokenVerifier
      */
     private function clientIds(): array
     {
-        $configured = config('services.apple.client_id');
+        $configured = implode(',', array_filter([
+            config('services.apple.client_id'),
+            config('services.apple.services_id'),
+        ], 'is_string'));
 
-        if (! is_string($configured) || trim($configured) === '') {
-            return [];
-        }
-
-        return array_values(array_filter(array_map('trim', explode(',', $configured))));
+        return array_values(array_unique(array_filter(array_map('trim', explode(',', $configured)))));
     }
 
     /**
