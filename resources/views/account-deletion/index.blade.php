@@ -57,6 +57,9 @@
             </svg>
             Continue with Apple
         </a>
+        @if ($appleUsesEmailCode)
+            <p class="muted" style="margin-top: 8px;">If you signed in with Apple, we will send a code to the email on that Apple account, including private relay addresses.</p>
+        @endif
     @endif
 
     <div class="divider">or use email and password</div>

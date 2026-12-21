@@ -55,7 +55,7 @@
         .divider { display: flex; align-items: center; gap: 12px; margin: 24px 0 8px; color: #6b7280; font-size: 14px; }
         .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: #e5e7eb; }
         label { display: block; font-weight: 600; font-size: 15px; margin: 14px 0 6px; }
-        input[type=email], input[type=password], textarea {
+        input[type=email], input[type=password], input[type=text], textarea {
             width: 100%; padding: 12px; font: inherit; font-size: 16px;
             border: 1px solid #d1d5db; border-radius: 10px; background: #fff; color: #111827;
         }

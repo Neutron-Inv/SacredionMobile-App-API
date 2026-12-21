@@ -26,6 +26,14 @@ Route::middleware('guest')->controller(AccountDeletionController::class)->group(
     Route::get('/delete-account/apple', 'redirectToApple')
         ->middleware('throttle:10,1')
         ->name('account-deletion.apple');
+    Route::get('/delete-account/apple/email', 'showAppleEmail')
+        ->name('account-deletion.apple.email');
+    Route::post('/delete-account/apple/email', 'sendAppleEmailCode')
+        ->middleware('throttle:5,1')
+        ->name('account-deletion.apple.email.send');
+    Route::post('/delete-account/apple/email/verify', 'verifyAppleEmailCode')
+        ->middleware('throttle:10,1')
+        ->name('account-deletion.apple.email.verify');
 
     Route::get('/delete-account/verified', 'verified')->name('account-deletion.verified');
     Route::get('/delete-account/confirm', 'confirm')->name('account-deletion.confirm');

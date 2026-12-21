@@ -12,9 +12,11 @@ use App\Services\GoogleTokenVerifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use App\Mail\VerificationCodeMail;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Throwable;
@@ -34,6 +36,7 @@ class AccountDeletionController extends Controller
         'password' => 'email and password',
         'google' => 'Google',
         'apple' => 'Sign in with Apple',
+        'apple_email' => 'a code sent to your Apple account email',
     ];
 
     private const PROVIDER_NAMES = [
@@ -45,7 +48,8 @@ class AccountDeletionController extends Controller
     {
         return view('account-deletion.index', [
             'googleEnabled' => filled(config('services.google.client_id')),
-            'appleEnabled' => filled(config('services.apple.services_id')),
+            'appleEnabled' => true,
+            'appleUsesEmailCode' => blank(config('services.apple.services_id')),
             'error' => session('deletion_error')
                 ?? ($request->query('error') === 'expired'
                     ? 'Your sign-in session expired. Nothing was deleted. Please try again.'
@@ -99,8 +103,10 @@ class AccountDeletionController extends Controller
     {
         $servicesId = config('services.apple.services_id');
 
+        // Web Sign in with Apple needs a Services ID. Until one is configured,
+        // Apple users confirm with a code sent to the email on their account.
         if (blank($servicesId)) {
-            return $this->fail('Sign in with Apple is not available right now. Nothing was deleted.');
+            return redirect()->route('account-deletion.apple.email');
         }
 
         [$state, $nonce] = $this->startOAuth($request, 'apple');
@@ -158,6 +164,109 @@ class AccountDeletionController extends Controller
 
             return [$user, $email, $refreshToken];
         });
+    }
+
+    public function showAppleEmail(Request $request): View|RedirectResponse
+    {
+        if (filled(config('services.apple.services_id'))) {
+            return redirect()->route('account-deletion.apple');
+        }
+
+        return view('account-deletion.apple-email', [
+            'email' => $request->session()->get('account_deletion.apple_email'),
+            'codeSent' => (bool) $request->session()->get('account_deletion.apple_code_sent'),
+            'status' => session('deletion_status'),
+            'error' => session('deletion_error'),
+        ]);
+    }
+
+    public function sendAppleEmailCode(Request $request): RedirectResponse
+    {
+        if (filled(config('services.apple.services_id'))) {
+            return redirect()->route('account-deletion.apple');
+        }
+
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email', 'max:255'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $user = $this->findAppleAccount($email);
+
+        if ($user) {
+            $code = (string) random_int(100000, 999999);
+
+            Cache::put($this->appleEmailCodeKey($email), [
+                'user_id' => $user->id,
+                'code_hash' => Hash::make($code),
+                'attempts' => 0,
+            ], now()->addMinutes(10));
+
+            try {
+                Mail::to($email)->send(new VerificationCodeMail($code));
+            } catch (Throwable $e) {
+                report($e);
+
+                return back()
+                    ->withInput()
+                    ->with('deletion_error', 'We could not send the code to that email. Nothing was deleted. Please try again in a few minutes.');
+            }
+        }
+
+        $request->session()->put('account_deletion.apple_email', $email);
+        $request->session()->put('account_deletion.apple_code_sent', true);
+
+        return redirect()
+            ->route('account-deletion.apple.email')
+            ->with('deletion_status', 'If an Apple account exists for that email, we sent a 6-digit code. Check your inbox, including spam. Apple private relay addresses also receive this email.');
+    }
+
+    public function verifyAppleEmailCode(Request $request): RedirectResponse
+    {
+        if (filled(config('services.apple.services_id'))) {
+            return redirect()->route('account-deletion.apple');
+        }
+
+        $validated = $request->validate([
+            'code' => ['required', 'digits:6'],
+        ], [
+            'code.required' => 'Enter the 6-digit code from your email.',
+            'code.digits' => 'Enter the 6-digit code from your email.',
+        ]);
+
+        $email = $request->session()->get('account_deletion.apple_email');
+        $cached = is_string($email) ? Cache::get($this->appleEmailCodeKey($email)) : null;
+
+        if (! is_array($cached)) {
+            return redirect()
+                ->route('account-deletion.apple.email')
+                ->with('deletion_error', 'That code has expired. Nothing was deleted. Request a new code.');
+        }
+
+        if (($cached['attempts'] ?? 0) >= 5) {
+            Cache::forget($this->appleEmailCodeKey($email));
+
+            return redirect()
+                ->route('account-deletion.apple.email')
+                ->with('deletion_error', 'Too many incorrect codes. Nothing was deleted. Request a new code.');
+        }
+
+        if (! Hash::check($validated['code'], $cached['code_hash'])) {
+            $cached['attempts'] = ($cached['attempts'] ?? 0) + 1;
+            Cache::put($this->appleEmailCodeKey($email), $cached, now()->addMinutes(10));
+
+            return back()->withErrors(['code' => 'That code is incorrect. Nothing was deleted.']);
+        }
+
+        $user = User::find($cached['user_id']);
+        Cache::forget($this->appleEmailCodeKey($email));
+        $request->session()->forget(['account_deletion.apple_email', 'account_deletion.apple_code_sent']);
+
+        if (! $user || ! $this->isAppleAccount($user)) {
+            return $this->fail('We could not find your Apple account. Nothing was deleted.');
+        }
+
+        return $this->markVerified($request, $user, 'apple_email');
     }
 
     public function verified(Request $request): RedirectResponse
@@ -398,5 +507,22 @@ class AccountDeletionController extends Controller
     private function oauthResultKey(string $state): string
     {
         return 'account-deletion:oauth-result:'.hash('sha256', $state);
+    }
+
+    private function appleEmailCodeKey(string $email): string
+    {
+        return 'account-deletion:apple-email:'.hash('sha256', $email);
+    }
+
+    private function findAppleAccount(string $email): ?User
+    {
+        $user = User::where('email', $email)->first();
+
+        return $user && $this->isAppleAccount($user) ? $user : null;
+    }
+
+    private function isAppleAccount(User $user): bool
+    {
+        return filled($user->apple_id) || $user->auth_provider === 'apple';
     }
 }

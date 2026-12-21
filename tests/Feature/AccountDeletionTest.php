@@ -8,9 +8,11 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Services\AppleTokenVerifier;
 use App\Services\GoogleTokenVerifier;
+use App\Mail\VerificationCodeMail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 use UnexpectedValueException;
 
@@ -283,6 +285,68 @@ class AccountDeletionTest extends TestCase
 
         $this->get('/delete-account/confirm')->assertRedirect(route('account-deletion.show'));
         $this->assertNotNull(User::find($user->id));
+    }
+
+    public function test_apple_option_is_shown_even_when_web_sign_in_is_not_configured(): void
+    {
+        config(['services.apple.services_id' => null]);
+
+        $this->get('/delete-account')
+            ->assertOk()
+            ->assertSee('Continue with Apple')
+            ->assertSee('including private relay addresses');
+
+        $this->get('/delete-account/apple')
+            ->assertRedirect(route('account-deletion.apple.email'));
+    }
+
+    public function test_apple_account_can_be_verified_with_an_emailed_code_when_web_sign_in_is_not_configured(): void
+    {
+        config(['services.apple.services_id' => null]);
+        Mail::fake();
+
+        $user = $this->makeUser([
+            'email' => 'abc123@privaterelay.appleid.com',
+            'apple_id' => 'apple-sub-1',
+            'auth_provider' => 'apple',
+        ]);
+
+        $this->post('/delete-account/apple/email', ['email' => 'abc123@privaterelay.appleid.com'])
+            ->assertRedirect(route('account-deletion.apple.email'));
+
+        $code = null;
+        Mail::assertSent(VerificationCodeMail::class, function (VerificationCodeMail $mail) use (&$code) {
+            $code = (string) $mail->code;
+
+            return $mail->hasTo('abc123@privaterelay.appleid.com');
+        });
+
+        $this->post('/delete-account/apple/email/verify', ['code' => $code])
+            ->assertRedirect(route('account-deletion.confirm'));
+
+        $this->get('/delete-account/confirm')
+            ->assertOk()
+            ->assertSee('abc123@privaterelay.appleid.com')
+            ->assertSee('a code sent to your Apple account email');
+
+        $this->delete('/delete-account', ['confirm' => '1'])
+            ->assertRedirect(route('account-deletion.deleted'));
+
+        $this->assertNull(User::withTrashed()->find($user->id));
+        $this->assertDatabaseHas('account_deletions', ['verified_with' => 'apple_email']);
+    }
+
+    public function test_apple_email_code_is_not_sent_for_a_password_account(): void
+    {
+        config(['services.apple.services_id' => null]);
+        Mail::fake();
+
+        $this->makeUser(['email' => 'ada@example.com', 'auth_provider' => 'local']);
+
+        $this->post('/delete-account/apple/email', ['email' => 'ada@example.com'])
+            ->assertRedirect(route('account-deletion.apple.email'));
+
+        Mail::assertNothingSent();
     }
 
     public function test_cancel_keeps_the_account(): void
